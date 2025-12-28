@@ -14,7 +14,9 @@ Rails.application.routes.draw do
 
   # Voice API
   namespace :api do
-    resources :voice, only: [:create]
+    resources :voice, only: [:create] do
+      get :test, on: :collection
+    end
   end
 
   # Defines the root path route ("/")

@@ -27,39 +27,16 @@ module Api
       pcm_raw = Base64.decode64(pcm_base64)
       Rails.logger.info "[Voice] PCM raw: #{pcm_raw.bytesize} bytes, first samples: #{pcm_raw[0..20].unpack('s<*').inspect}"
 
-      Rails.logger.info "[Voice] Connecting to Gemini via subprocess..."
+      Rails.logger.info "[Voice] Connecting to Gemini..."
+      start_time = Time.now
 
-      # Run in separate process to avoid Puma thread conflicts with websocket-client-simple
-      # Save PCM to temp file for subprocess to read
-      pcm_path = Rails.root.join("tmp", "pcm_input_#{Process.pid}.b64")
-      response_path = Rails.root.join("tmp", "audio_response_#{Process.pid}.b64")
-      File.write(pcm_path, pcm_base64)
+      gemini = GeminiLiveSyncService.new(modality: :audio)
+      gemini.connect
+      response = gemini.send_audio(pcm_base64)
+      gemini.disconnect
 
-      script = <<~RUBY
-        pcm_base64 = File.read("#{pcm_path}")
-        gemini = GeminiLiveService.new(modality: :audio)
-        gemini.connect
-        response = gemini.send_audio(pcm_base64)
-        gemini.disconnect
-        File.write("#{response_path}", response[:audio_data] || "")
-      RUBY
-
-      success = system("bin/rails", "runner", script)
-      Rails.logger.info "[Voice] Subprocess finished, success=#{success}"
-
-      unless success && File.exist?(response_path)
-        File.delete(pcm_path) if File.exist?(pcm_path)
-        raise "Gemini subprocess failed"
-      end
-
-      audio_response = File.read(response_path)
-      Rails.logger.info "[Voice] Got response: #{audio_response.length} bytes"
-
-      # Cleanup temp files
-      File.delete(pcm_path) if File.exist?(pcm_path)
-      File.delete(response_path) if File.exist?(response_path)
-
-      response = { audio_data: audio_response }
+      elapsed = Time.now - start_time
+      Rails.logger.info "[Voice] Got response: #{response[:audio_data]&.length || 0} bytes in #{elapsed.round(2)}s"
 
       if response[:audio_data].blank?
         return render json: { error: I18n.t("voice.errors.processing_failed") }, status: :unprocessable_entity
@@ -72,6 +49,27 @@ module Api
                 type: "audio/wav",
                 disposition: "inline",
                 filename: "response.wav"
+    end
+
+    # GET /api/voice/test - test text-to-audio (no microphone needed)
+    def test
+      Rails.logger.info "[Voice] Testing text-to-audio..."
+      start_time = Time.now
+
+      gemini = GeminiLiveSyncService.new(modality: :audio)
+      gemini.connect
+      response = gemini.send_text_for_audio("Hello, this is a test.")
+      gemini.disconnect
+
+      elapsed = Time.now - start_time
+      Rails.logger.info "[Voice] Test complete in #{elapsed.round(2)}s"
+
+      if response[:audio_data].blank?
+        return render json: { error: "No audio response", elapsed: elapsed }, status: :unprocessable_entity
+      end
+
+      wav_data = AudioConverter.gemini_pcm_to_wav(response[:audio_data])
+      send_data wav_data, type: "audio/wav", disposition: "inline", filename: "test.wav"
     end
 
     private
