@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { subscribeToVoice } from "channels/voice_channel"
 
 // Voice chat controller for push-to-talk interface
 // States: idle, recording, processing, speaking
@@ -8,7 +9,8 @@ export default class extends Controller {
     idleText: String,
     recordingText: String,
     processingText: String,
-    speakingText: String
+    speakingText: String,
+    streaming: { type: Boolean, default: true }
   }
 
   connect() {
@@ -16,12 +18,18 @@ export default class extends Controller {
     this.mediaRecorder = null
     this.audioChunks = []
     this.stream = null
+    this.subscription = null
+    this.audioContext = null
+    this.audioQueue = []
+    this.isPlaying = false
 
     this.requestMicrophonePermission()
   }
 
   disconnect() {
     this.stopStream()
+    this.cleanupSubscription()
+    this.cleanupAudioContext()
   }
 
   async requestMicrophonePermission() {
@@ -29,7 +37,6 @@ export default class extends Controller {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       this.setupMediaRecorder()
     } catch (error) {
-      console.error("Microphone permission denied:", error)
       this.updateStatus("error", this.element.dataset.microphoneDeniedText)
     }
   }
@@ -86,14 +93,66 @@ export default class extends Controller {
 
   async processRecording() {
     const audioBlob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType })
-    console.log("[VoiceChat] Recording blob:", audioBlob.size, "bytes, type:", audioBlob.type)
 
     if (audioBlob.size === 0) {
-      console.log("[VoiceChat] Empty recording, returning to idle")
       this.updateState("idle")
       return
     }
 
+    if (this.streamingValue) {
+      await this.processRecordingStreaming(audioBlob)
+    } else {
+      await this.processRecordingBlocking(audioBlob)
+    }
+  }
+
+  async processRecordingStreaming(audioBlob) {
+    const streamId = crypto.randomUUID()
+
+    this.initAudioContext()
+    this.audioQueue = []
+    this.isPlaying = false
+    this.streamComplete = false
+
+    this.subscription = subscribeToVoice(streamId, {
+      onConnected: () => {
+        this.sendAudioToStream(streamId, audioBlob)
+      },
+      onAudioChunk: (chunk) => {
+        this.queueAudioChunk(chunk)
+      },
+      onComplete: () => {
+        this.streamComplete = true
+        this.cleanupSubscription()
+      },
+      onError: (message) => {
+        this.cleanupSubscription()
+        this.updateState("idle")
+      },
+      onDisconnected: () => {}
+    })
+  }
+
+  async sendAudioToStream(streamId, audioBlob) {
+    try {
+      const formData = new FormData()
+      formData.append("audio", audioBlob, "recording.webm")
+      formData.append("stream_id", streamId)
+
+      const response = await fetch("/api/voice/stream", {
+        method: "POST",
+        body: formData
+      })
+
+      if (!response.ok) {
+        this.updateState("idle")
+      }
+    } catch (error) {
+      this.updateState("idle")
+    }
+  }
+
+  async processRecordingBlocking(audioBlob) {
     try {
       const formData = new FormData()
       formData.append("audio", audioBlob, "recording.webm")
@@ -101,7 +160,6 @@ export default class extends Controller {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 60000)
 
-      console.log("[VoiceChat] Sending to /api/voice...")
       const response = await fetch("/api/voice", {
         method: "POST",
         body: formData,
@@ -109,19 +167,14 @@ export default class extends Controller {
       })
 
       clearTimeout(timeoutId)
-      console.log("[VoiceChat] Response status:", response.status)
 
       if (!response.ok) {
-        const errorText = await response.text()
-        console.error("[VoiceChat] Error response:", errorText)
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
+        throw new Error(`HTTP ${response.status}`)
       }
 
       const audioData = await response.blob()
-      console.log("[VoiceChat] Received audio:", audioData.size, "bytes")
       this.playResponse(audioData)
     } catch (error) {
-      console.error("[VoiceChat] Error processing voice:", error)
       this.updateState("idle")
     }
   }
@@ -178,6 +231,87 @@ export default class extends Controller {
     if (this.stream) {
       this.stream.getTracks().forEach(track => track.stop())
       this.stream = null
+    }
+  }
+
+  // Streaming audio playback methods
+  initAudioContext() {
+    if (!this.audioContext) {
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)({
+        sampleRate: 24000
+      })
+    }
+    if (this.audioContext.state === "suspended") {
+      this.audioContext.resume()
+    }
+    this.nextPlayTime = 0
+  }
+
+  async queueAudioChunk(base64Data) {
+    const binaryString = atob(base64Data)
+    const bytes = new Uint8Array(binaryString.length)
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i)
+    }
+
+    // Gemini returns 16-bit PCM at 24kHz
+    const samples = new Int16Array(bytes.buffer)
+    const floatSamples = new Float32Array(samples.length)
+    for (let i = 0; i < samples.length; i++) {
+      floatSamples[i] = samples[i] / 32768.0
+    }
+
+    const audioBuffer = this.audioContext.createBuffer(1, floatSamples.length, 24000)
+    audioBuffer.getChannelData(0).set(floatSamples)
+
+    this.audioQueue.push(audioBuffer)
+
+    if (!this.isPlaying) {
+      this.updateState("speaking")
+      this.playNextChunk()
+    }
+  }
+
+  playNextChunk() {
+    if (this.audioQueue.length === 0) {
+      if (this.streamComplete) {
+        this.isPlaying = false
+        this.updateState("idle")
+      } else {
+        // Wait for more chunks
+        setTimeout(() => this.playNextChunk(), 50)
+      }
+      return
+    }
+
+    this.isPlaying = true
+    const buffer = this.audioQueue.shift()
+
+    const source = this.audioContext.createBufferSource()
+    source.buffer = buffer
+    source.connect(this.audioContext.destination)
+
+    const currentTime = this.audioContext.currentTime
+    const startTime = Math.max(currentTime, this.nextPlayTime)
+    source.start(startTime)
+    this.nextPlayTime = startTime + buffer.duration
+
+    source.onended = () => {
+      this.playNextChunk()
+    }
+  }
+
+  cleanupSubscription() {
+    if (this.subscription) {
+      this.subscription.unsubscribe()
+      this.subscription = null
+    }
+  }
+
+  cleanupAudioContext() {
+    if (this.audioContext) {
+      this.audioContext.close()
+      this.audioContext = null
     }
   }
 }

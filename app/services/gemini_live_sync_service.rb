@@ -19,8 +19,6 @@ class GeminiLiveSyncService
     return if @connected
 
     url = @config.websocket_url_with_key
-    Rails.logger.info "[GeminiLiveSync] Connecting..."
-
     @ws = SyncWebsocketClient.new(url)
     @ws.connect
     @connected = true
@@ -39,7 +37,8 @@ class GeminiLiveSyncService
   end
 
   # Send audio data and receive audio response
-  def send_audio(audio_data, end_of_turn: true)
+  # If block given, yields each audio chunk as it arrives
+  def send_audio(audio_data, end_of_turn: true, &block)
     raise "Not connected" unless @connected && @setup_complete
 
     # Send audio via realtimeInput
@@ -54,15 +53,13 @@ class GeminiLiveSyncService
       }
     }
 
-    Rails.logger.info "[GeminiLiveSync] Sending audio: #{audio_data.length} bytes base64"
     @ws.send_text(audio_message.to_json)
 
     # Signal end of audio stream (required for pre-recorded audio)
     if end_of_turn
       end_message = { realtimeInput: { audioStreamEnd: true } }
-      Rails.logger.info "[GeminiLiveSync] Sending audioStreamEnd"
       @ws.send_text(end_message.to_json)
-      collect_audio_response
+      collect_audio_response(&block)
     end
   end
 
@@ -94,7 +91,6 @@ class GeminiLiveSyncService
       }
     }
 
-    Rails.logger.info "[GeminiLiveSync] Sending setup..."
     @ws.send_text(setup.to_json)
   end
 
@@ -108,14 +104,16 @@ class GeminiLiveSyncService
       parsed = parse_message(msg)
 
       if parsed&.key?("setupComplete")
-        Rails.logger.info "[GeminiLiveSync] Setup complete"
         @setup_complete = true
         return
       end
     end
   end
 
-  def collect_audio_response(timeout: 30)
+  # Collect audio response, optionally yielding each chunk as it arrives
+  # If block given, yields each chunk and returns nil
+  # If no block, buffers and returns combined result
+  def collect_audio_response(timeout: 30, &block)
     audio_chunks = []
     deadline = Time.now + timeout
 
@@ -138,7 +136,12 @@ class GeminiLiveSyncService
           content.each do |part|
             inline_data = part["inlineData"]
             if inline_data&.dig("data")
-              audio_chunks << inline_data["data"]
+              chunk = inline_data["data"]
+              if block_given?
+                yield chunk
+              else
+                audio_chunks << chunk
+              end
             end
           end
         end
@@ -147,9 +150,9 @@ class GeminiLiveSyncService
       end
     end
 
-    combined = audio_chunks.join
-    Rails.logger.info "[GeminiLiveSync] Collected #{audio_chunks.size} chunks, total: #{combined.length} bytes"
+    return nil if block_given?
 
+    combined = audio_chunks.join
     { audio_data: combined, mime_type: "audio/pcm;rate=24000" }
   end
 

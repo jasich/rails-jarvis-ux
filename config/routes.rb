@@ -15,7 +15,10 @@ Rails.application.routes.draw do
   # Voice API
   namespace :api do
     resources :voice, only: [:create] do
-      get :test, on: :collection
+      collection do
+        get :test
+        post :stream
+      end
     end
   end
 
