@@ -10,7 +10,8 @@ export default class extends Controller {
     recordingText: String,
     processingText: String,
     speakingText: String,
-    streaming: { type: Boolean, default: true }
+    streaming: { type: Boolean, default: true },
+    bidirectional: { type: Boolean, default: false }
   }
 
   connect() {
@@ -22,6 +23,7 @@ export default class extends Controller {
     this.audioContext = null
     this.audioQueue = []
     this.isPlaying = false
+    this.pcmWorklet = null
 
     this.requestMicrophonePermission()
   }
@@ -30,6 +32,7 @@ export default class extends Controller {
     this.stopStream()
     this.cleanupSubscription()
     this.cleanupAudioContext()
+    this.cleanupPcmCapture()
   }
 
   async requestMicrophonePermission() {
@@ -76,19 +79,76 @@ export default class extends Controller {
   // Button event handlers
   startRecording(event) {
     event.preventDefault()
-    if (this.state !== "idle" || !this.mediaRecorder) return
+    if (this.state !== "idle") return
 
-    this.audioChunks = []
-    this.mediaRecorder.start()
-    this.updateState("recording")
+    if (this.bidirectionalValue) {
+      this.startBidirectionalRecording()
+    } else {
+      if (!this.mediaRecorder) return
+      this.audioChunks = []
+      this.mediaRecorder.start()
+      this.updateState("recording")
+    }
   }
 
   stopRecording(event) {
     event.preventDefault()
-    if (this.state !== "recording" || !this.mediaRecorder) return
+    if (this.state !== "recording") return
 
-    this.mediaRecorder.stop()
+    if (this.bidirectionalValue) {
+      this.stopBidirectionalRecording()
+    } else {
+      if (!this.mediaRecorder) return
+      this.mediaRecorder.stop()
+      this.updateState("processing")
+    }
+  }
+
+  async startBidirectionalRecording() {
+    const streamId = crypto.randomUUID()
+
+    this.initAudioContext()
+    this.audioQueue = []
+    this.isPlaying = false
+    this.streamComplete = false
+
+    this.subscription = subscribeToVoice(streamId, {
+      bidirectional: true,
+      onConnected: async () => {
+        const success = await this.setupPcmCapture()
+        if (success) {
+          this.updateState("recording")
+        } else {
+          this.cleanupSubscription()
+          this.updateState("idle")
+        }
+      },
+      onAudioChunk: (chunk) => {
+        this.queueAudioChunk(chunk)
+      },
+      onTurnComplete: () => {
+        this.streamComplete = true
+      },
+      onError: (message) => {
+        console.error("[VoiceChat] Error:", message)
+        this.cleanupBidirectional()
+        this.updateState("idle")
+      },
+      onDisconnected: () => {}
+    })
+  }
+
+  stopBidirectionalRecording() {
+    if (this.subscription) {
+      this.subscription.endTurn()
+    }
+    this.cleanupPcmCapture()
     this.updateState("processing")
+  }
+
+  cleanupBidirectional() {
+    this.cleanupPcmCapture()
+    this.cleanupSubscription()
   }
 
   async processRecording() {
@@ -312,6 +372,58 @@ export default class extends Controller {
     if (this.audioContext) {
       this.audioContext.close()
       this.audioContext = null
+    }
+  }
+
+  // PCM capture via AudioWorklet (for bidirectional streaming)
+  async setupPcmCapture() {
+    if (!this.stream) return false
+
+    try {
+      this.captureContext = new AudioContext({ sampleRate: 48000 })
+      await this.captureContext.audioWorklet.addModule("/worklets/pcm_capture_processor.js")
+
+      const source = this.captureContext.createMediaStreamSource(this.stream)
+      this.pcmWorklet = new AudioWorkletNode(this.captureContext, "pcm-capture-processor")
+
+      this.pcmWorklet.port.onmessage = (event) => {
+        this.handlePcmChunk(event.data)
+      }
+
+      source.connect(this.pcmWorklet)
+      return true
+    } catch (error) {
+      console.error("[VoiceChat] PCM capture setup failed:", error)
+      return false
+    }
+  }
+
+  handlePcmChunk(arrayBuffer) {
+    if (this.state !== "recording") return
+
+    const base64 = this.arrayBufferToBase64(arrayBuffer)
+    if (this.subscription && this.bidirectionalValue) {
+      this.subscription.sendAudio({ type: "audio", data: base64 })
+    }
+  }
+
+  arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer)
+    let binary = ""
+    for (let i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i])
+    }
+    return btoa(binary)
+  }
+
+  cleanupPcmCapture() {
+    if (this.pcmWorklet) {
+      this.pcmWorklet.disconnect()
+      this.pcmWorklet = null
+    }
+    if (this.captureContext) {
+      this.captureContext.close()
+      this.captureContext = null
     }
   }
 }
