@@ -1,0 +1,35 @@
+<div class="min-h-screen flex items-center justify-center bg-gray-50"
+     data-controller="voice-chat"
+     data-voice-chat-idle-text-value="<%= t('voice.status.idle') %>"
+     data-voice-chat-recording-text-value="<%= t('voice.status.recording') %>"
+     data-voice-chat-processing-text-value="<%= t('voice.status.processing') %>"
+     data-voice-chat-speaking-text-value="<%= t('voice.status.speaking') %>"
+     data-microphone-denied-text="<%= t('voice.errors.microphone_denied') %>"
+     data-unsupported-browser-text="<%= t('voice.errors.unsupported_browser') %>">
+
+  <div class="text-center">
+    <h1 class="text-2xl font-bold mb-8 text-gray-800"><%= t("voice.title") %></h1>
+
+    <button data-voice-chat-target="button"
+            data-action="mousedown->voice-chat#startRecording mouseup->voice-chat#stopRecording mouseleave->voice-chat#stopRecording touchstart->voice-chat#startRecording touchend->voice-chat#stopRecording"
+            data-state="idle"
+            class="w-32 h-32 rounded-full text-white font-semibold text-lg shadow-lg transition-all duration-200 select-none
+                   bg-blue-500 hover:bg-blue-600 active:bg-red-500
+                   data-[state=idle]:bg-blue-500
+                   data-[state=recording]:bg-red-500 data-[state=recording]:animate-pulse
+                   data-[state=processing]:bg-yellow-500 data-[state=processing]:cursor-wait
+                   data-[state=speaking]:bg-green-500
+                   data-[state=error]:bg-gray-400
+                   disabled:opacity-50 disabled:cursor-not-allowed
+                   focus:outline-none focus:ring-4 focus:ring-blue-300">
+      <span data-voice-chat-target="buttonText">Hold to Talk</span>
+    </button>
+
+    <p data-voice-chat-target="status"
+       class="mt-6 text-gray-600 text-lg">
+      <%= t("voice.status.idle") %>
+    </p>
+
+    <audio data-voice-chat-target="audio" class="hidden"></audio>
+  </div>
+</div>

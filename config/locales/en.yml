@@ -29,3 +29,16 @@
 
 en:
   hello: "Hello world"
+  voice:
+    title: "Voice Chat"
+    status:
+      idle: "Press and hold to talk"
+      recording: "Recording..."
+      processing: "Processing..."
+      speaking: "AI is speaking..."
+    errors:
+      no_audio: "No audio data provided"
+      connection_failed: "Failed to connect to voice service"
+      processing_failed: "Failed to process audio"
+      microphone_denied: "Microphone access denied"
+      unsupported_browser: "Your browser does not support voice recording"
