@@ -84,6 +84,9 @@ class GeminiSession
         model: @config.model,
         generationConfig: {
           responseModalities: ["AUDIO"]
+        },
+        systemInstruction: {
+          parts: [{ text: @config.system_instruction }]
         }
       }
     }

@@ -159,6 +159,9 @@ class GeminiLiveService
         model: @config.model,
         generationConfig: {
           responseModalities: MODALITIES.fetch(@modality)
+        },
+        systemInstruction: {
+          parts: [{ text: @config.system_instruction }]
         }
       }
     }
