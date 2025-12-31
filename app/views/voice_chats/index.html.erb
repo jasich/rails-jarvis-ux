@@ -1,4 +1,12 @@
-<div class="min-h-screen flex items-center justify-center bg-gray-50"
+<%# Particle background %>
+<div class="particles" aria-hidden="true">
+  <% 20.times do |i| %>
+    <div class="particle" style="--x: <%= rand(100) %>%; --delay: <%= rand(0..15) %>s; --duration: <%= rand(12..20) %>s;"></div>
+  <% end %>
+</div>
+
+<%# Main container %>
+<div class="fixed inset-0 bg-abyss grid-background flex items-center justify-center overflow-hidden"
      data-controller="voice-chat"
      data-voice-chat-bidirectional-value="true"
      data-voice-chat-idle-text-value="<%= t('voice.status.idle') %>"
@@ -8,29 +16,110 @@
      data-microphone-denied-text="<%= t('voice.errors.microphone_denied') %>"
      data-unsupported-browser-text="<%= t('voice.errors.unsupported_browser') %>">
 
-  <div class="text-center">
-    <h1 class="text-2xl font-bold mb-8 text-gray-800"><%= t("voice.title") %></h1>
+  <%# Radial gradient overlay %>
+  <div class="absolute inset-0 radial-gradient-overlay pointer-events-none"></div>
 
-    <button data-voice-chat-target="button"
-            data-action="mousedown->voice-chat#startRecording mouseup->voice-chat#stopRecording mouseleave->voice-chat#stopRecording touchstart->voice-chat#startRecording touchend->voice-chat#stopRecording"
-            data-state="idle"
-            class="w-32 h-32 rounded-full text-white font-semibold text-lg shadow-lg transition-all duration-200 select-none
-                   bg-blue-500 hover:bg-blue-600 active:bg-red-500
-                   data-[state=idle]:bg-blue-500
-                   data-[state=recording]:bg-red-500 data-[state=recording]:animate-pulse
-                   data-[state=processing]:bg-yellow-500 data-[state=processing]:cursor-wait
-                   data-[state=speaking]:bg-green-500
-                   data-[state=error]:bg-gray-400
-                   disabled:opacity-50 disabled:cursor-not-allowed
-                   focus:outline-none focus:ring-4 focus:ring-blue-300">
-      <span data-voice-chat-target="buttonText">Hold to Talk</span>
-    </button>
+  <%# Main HUD Card %>
+  <div class="relative glass-card rounded-3xl p-12 md:p-16 animate-fade-in-up">
+    <%# HUD corner decorations %>
+    <div class="hud-corner hud-corner-tl"></div>
+    <div class="hud-corner hud-corner-tr"></div>
+    <div class="hud-corner hud-corner-bl"></div>
+    <div class="hud-corner hud-corner-br"></div>
 
-    <p data-voice-chat-target="status"
-       class="mt-6 text-gray-600 text-lg">
-      <%= t("voice.status.idle") %>
-    </p>
+    <%# Scan line effect %>
+    <div class="scan-line"></div>
 
-    <audio data-voice-chat-target="audio" class="hidden"></audio>
+    <div class="relative z-10 flex flex-col items-center">
+      <%# Title %>
+      <h1 class="font-display text-2xl md:text-3xl font-semibold tracking-[0.2em] text-cyan-glow mb-2 uppercase">
+        <%= t("voice.title") %>
+      </h1>
+
+      <%# Subtitle %>
+      <p class="font-mono text-xs text-cyan-dim/60 tracking-widest mb-12 uppercase">
+        Neural Interface Active
+      </p>
+
+      <%# Button container with rings %>
+      <div class="relative mb-10">
+        <%# Animated rings %>
+        <div class="ring w-36 h-36 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-ring-expand"
+             data-voice-chat-target="ring1"></div>
+        <div class="ring w-36 h-36 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-ring-expand-delay"
+             data-voice-chat-target="ring2"></div>
+        <div class="ring w-36 h-36 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-ring-expand-delay-2"
+             data-voice-chat-target="ring3"></div>
+
+        <%# Main button %>
+        <button data-voice-chat-target="button"
+                data-action="mousedown->voice-chat#startRecording mouseup->voice-chat#stopRecording mouseleave->voice-chat#stopRecording touchstart->voice-chat#startRecording touchend->voice-chat#stopRecording"
+                data-state="idle"
+                class="voice-button relative w-36 h-36 rounded-full text-white select-none
+                       disabled:opacity-50 disabled:cursor-not-allowed
+                       focus:outline-none focus:ring-4 focus:ring-cyan-glow/30
+                       flex items-center justify-center">
+          <%# Button inner content - changes based on state %>
+          <div data-voice-chat-target="buttonContent" class="flex flex-col items-center justify-center">
+            <%# Microphone icon (idle) %>
+            <svg data-voice-chat-target="micIcon" class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                    d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+            <span data-voice-chat-target="buttonText" class="font-mono text-xs mt-2 tracking-wider uppercase opacity-80">
+              Hold
+            </span>
+          </div>
+
+          <%# Processing spinner (hidden by default) %>
+          <div data-voice-chat-target="spinner" class="processing-spinner absolute" style="display: none;"></div>
+
+          <%# Equalizer bars (hidden by default) %>
+          <div data-voice-chat-target="equalizer" class="equalizer absolute" style="display: none;">
+            <div class="equalizer-bar"></div>
+            <div class="equalizer-bar"></div>
+            <div class="equalizer-bar"></div>
+            <div class="equalizer-bar"></div>
+            <div class="equalizer-bar"></div>
+          </div>
+        </button>
+      </div>
+
+      <%# Status display %>
+      <div class="flex flex-col items-center gap-3">
+        <%# Status indicator dot %>
+        <div class="flex items-center gap-2">
+          <div data-voice-chat-target="statusDot"
+               class="w-2 h-2 rounded-full bg-cyan-glow animate-pulse-glow"></div>
+          <span data-voice-chat-target="status"
+                class="status-text text-sm text-cyan-bright/80">
+            <%= t("voice.status.idle") %>
+          </span>
+        </div>
+
+        <%# Audio level meter %>
+        <div class="flex gap-1 h-4 items-end">
+          <% 12.times do |i| %>
+            <div data-voice-chat-target="levelBar"
+                 class="w-1 bg-cyan-glow/30 rounded-full transition-all duration-75"
+                 style="height: 4px;"></div>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%# Audio element %>
+  <audio data-voice-chat-target="audio" class="hidden"></audio>
+
+  <%# Canvas for waveform visualization %>
+  <canvas data-voice-chat-target="waveform"
+          class="waveform-container absolute bottom-0 left-0 right-0 h-24 opacity-50 pointer-events-none"></canvas>
+
+  <%# Bottom HUD elements %>
+  <div class="absolute bottom-6 left-0 right-0 flex justify-center">
+    <div class="font-mono text-[10px] text-cyan-dim/40 tracking-[0.3em] uppercase">
+      <span class="text-cyan-glow/60">SYS</span> Ready
+    </div>
   </div>
 </div>

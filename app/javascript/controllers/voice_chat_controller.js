@@ -4,7 +4,11 @@ import { subscribeToVoice } from "channels/voice_channel"
 // Voice chat controller for push-to-talk interface
 // States: idle, recording, processing, speaking
 export default class extends Controller {
-  static targets = ["button", "buttonText", "status", "audio"]
+  static targets = [
+    "button", "buttonText", "buttonContent", "status", "audio",
+    "ring1", "ring2", "ring3", "statusDot", "levelBar",
+    "micIcon", "spinner", "equalizer", "waveform"
+  ]
   static values = {
     idleText: String,
     recordingText: String,
@@ -24,7 +28,10 @@ export default class extends Controller {
     this.audioQueue = []
     this.isPlaying = false
     this.pcmWorklet = null
+    this.analyser = null
+    this.animationFrame = null
 
+    this.initWaveformCanvas()
     this.requestMicrophonePermission()
   }
 
@@ -33,15 +40,39 @@ export default class extends Controller {
     this.cleanupSubscription()
     this.cleanupAudioContext()
     this.cleanupPcmCapture()
+    this.stopVisualization()
+  }
+
+  initWaveformCanvas() {
+    if (!this.hasWaveformTarget) return
+    const canvas = this.waveformTarget
+    canvas.width = window.innerWidth
+    canvas.height = 96
+    this.waveformCtx = canvas.getContext("2d")
   }
 
   async requestMicrophonePermission() {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       this.setupMediaRecorder()
+      this.setupAudioAnalyser()
     } catch (error) {
       this.updateStatus("error", this.element.dataset.microphoneDeniedText)
     }
+  }
+
+  setupAudioAnalyser() {
+    if (!this.stream) return
+
+    this.visualizerContext = new AudioContext()
+    this.analyser = this.visualizerContext.createAnalyser()
+    this.analyser.fftSize = 256
+    this.analyser.smoothingTimeConstant = 0.8
+
+    const source = this.visualizerContext.createMediaStreamSource(this.stream)
+    source.connect(this.analyser)
+
+    this.dataArray = new Uint8Array(this.analyser.frequencyBinCount)
   }
 
   setupMediaRecorder() {
@@ -261,6 +292,15 @@ export default class extends Controller {
     this.state = newState
     this.buttonTarget.dataset.state = newState
 
+    // Update ring colors
+    this.updateRingStates(newState)
+
+    // Update status dot color
+    this.updateStatusDot(newState)
+
+    // Update button content visibility
+    this.updateButtonContent(newState)
+
     const statusTexts = {
       idle: this.idleTextValue,
       recording: this.recordingTextValue,
@@ -269,10 +309,10 @@ export default class extends Controller {
     }
 
     const buttonTexts = {
-      idle: "Hold to Talk",
+      idle: "Hold",
       recording: "Release",
-      processing: "...",
-      speaking: "..."
+      processing: "",
+      speaking: ""
     }
 
     this.statusTarget.textContent = statusTexts[newState] || ""
@@ -280,11 +320,146 @@ export default class extends Controller {
 
     // Update button appearance
     this.buttonTarget.disabled = (newState === "processing" || newState === "speaking")
+
+    // Handle visualizations
+    if (newState === "recording") {
+      this.startVisualization()
+    } else {
+      this.stopVisualization()
+      this.resetLevelBars()
+    }
+  }
+
+  updateRingStates(state) {
+    const rings = [this.ring1Target, this.ring2Target, this.ring3Target]
+    rings.forEach(ring => {
+      if (ring) {
+        ring.dataset.state = state
+      }
+    })
+  }
+
+  updateStatusDot(state) {
+    if (!this.hasStatusDotTarget) return
+
+    const colors = {
+      idle: "bg-cyan-glow",
+      recording: "bg-amber-glow",
+      processing: "bg-cyan-dim",
+      speaking: "bg-violet-glow",
+      error: "bg-error-glow"
+    }
+
+    // Remove all color classes
+    this.statusDotTarget.className = "w-2 h-2 rounded-full transition-colors duration-300"
+    this.statusDotTarget.classList.add(colors[state] || colors.idle)
+  }
+
+  updateButtonContent(state) {
+    const showMic = state === "idle" || state === "recording"
+    const showSpinner = state === "processing"
+    const showEqualizer = state === "speaking"
+
+    if (this.hasButtonContentTarget) {
+      this.buttonContentTarget.style.display = showMic ? "flex" : "none"
+    }
+    if (this.hasSpinnerTarget) {
+      this.spinnerTarget.style.display = showSpinner ? "block" : "none"
+    }
+    if (this.hasEqualizerTarget) {
+      this.equalizerTarget.style.display = showEqualizer ? "flex" : "none"
+    }
+  }
+
+  startVisualization() {
+    if (!this.analyser) return
+
+    const visualize = () => {
+      if (this.state !== "recording") return
+
+      this.analyser.getByteFrequencyData(this.dataArray)
+
+      // Update level bars
+      this.updateLevelBars()
+
+      // Update waveform
+      this.drawWaveform()
+
+      this.animationFrame = requestAnimationFrame(visualize)
+    }
+
+    visualize()
+  }
+
+  stopVisualization() {
+    if (this.animationFrame) {
+      cancelAnimationFrame(this.animationFrame)
+      this.animationFrame = null
+    }
+    this.clearWaveform()
+  }
+
+  updateLevelBars() {
+    if (!this.hasLevelBarTarget) return
+
+    const bars = this.levelBarTargets
+    const binSize = Math.floor(this.dataArray.length / bars.length)
+
+    bars.forEach((bar, i) => {
+      const start = i * binSize
+      let sum = 0
+      for (let j = start; j < start + binSize; j++) {
+        sum += this.dataArray[j]
+      }
+      const average = sum / binSize
+      const height = Math.max(4, (average / 255) * 16)
+      bar.style.height = `${height}px`
+      bar.style.opacity = 0.3 + (average / 255) * 0.7
+    })
+  }
+
+  resetLevelBars() {
+    if (!this.hasLevelBarTarget) return
+    this.levelBarTargets.forEach(bar => {
+      bar.style.height = "4px"
+      bar.style.opacity = "0.3"
+    })
+  }
+
+  drawWaveform() {
+    if (!this.waveformCtx || !this.analyser) return
+
+    const canvas = this.waveformTarget
+    const ctx = this.waveformCtx
+    const width = canvas.width
+    const height = canvas.height
+
+    ctx.clearRect(0, 0, width, height)
+
+    // Draw frequency bars as waveform
+    const barWidth = width / this.dataArray.length
+    const gradient = ctx.createLinearGradient(0, height, 0, 0)
+    gradient.addColorStop(0, "rgba(0, 212, 255, 0)")
+    gradient.addColorStop(1, "rgba(0, 212, 255, 0.6)")
+
+    ctx.fillStyle = gradient
+
+    for (let i = 0; i < this.dataArray.length; i++) {
+      const barHeight = (this.dataArray[i] / 255) * height
+      const x = i * barWidth
+      ctx.fillRect(x, height - barHeight, barWidth - 1, barHeight)
+    }
+  }
+
+  clearWaveform() {
+    if (!this.waveformCtx) return
+    this.waveformCtx.clearRect(0, 0, this.waveformTarget.width, this.waveformTarget.height)
   }
 
   updateStatus(state, message) {
     this.statusTarget.textContent = message
     this.buttonTarget.dataset.state = state
+    this.updateStatusDot(state)
   }
 
   stopStream() {
@@ -372,6 +547,10 @@ export default class extends Controller {
     if (this.audioContext) {
       this.audioContext.close()
       this.audioContext = null
+    }
+    if (this.visualizerContext) {
+      this.visualizerContext.close()
+      this.visualizerContext = null
     }
   }
 

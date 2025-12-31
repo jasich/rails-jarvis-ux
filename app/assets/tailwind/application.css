@@ -1,1 +1,387 @@
 @import "tailwindcss";
+
+/* Fonts - Distinctive choices for sci-fi HUD aesthetic */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+@theme {
+  /* JARVIS-inspired color palette */
+  --color-void: #050810;
+  --color-abyss: #0a0e17;
+  --color-night: #111827;
+  --color-slate: #1e293b;
+
+  --color-cyan-glow: #00d4ff;
+  --color-cyan-dim: #0891b2;
+  --color-cyan-bright: #67e8f9;
+
+  --color-amber-glow: #ff9500;
+  --color-amber-dim: #d97706;
+  --color-amber-bright: #fbbf24;
+
+  --color-violet-glow: #a855f7;
+  --color-violet-dim: #7c3aed;
+  --color-violet-bright: #c4b5fd;
+
+  --color-error-glow: #ef4444;
+
+  /* Typography */
+  --font-display: 'Orbitron', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Custom animations */
+  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+  --animate-ring-expand: ring-expand 3s ease-out infinite;
+  --animate-ring-expand-delay: ring-expand 3s ease-out 1s infinite;
+  --animate-ring-expand-delay-2: ring-expand 3s ease-out 2s infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-rotate-slow: rotate-slow 20s linear infinite;
+  --animate-scan-line: scan-line 4s ease-in-out infinite;
+  --animate-recording-pulse: recording-pulse 1s ease-in-out infinite;
+  --animate-speaking-wave: speaking-wave 0.5s ease-in-out infinite;
+  --animate-fade-in-up: fade-in-up 0.6s ease-out forwards;
+  --animate-particle: particle 15s linear infinite;
+}
+
+/* Keyframe animations */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 20px var(--color-cyan-glow),
+      0 0 40px color-mix(in srgb, var(--color-cyan-glow) 50%, transparent),
+      0 0 60px color-mix(in srgb, var(--color-cyan-glow) 25%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 30px var(--color-cyan-glow),
+      0 0 60px color-mix(in srgb, var(--color-cyan-glow) 60%, transparent),
+      0 0 90px color-mix(in srgb, var(--color-cyan-glow) 35%, transparent);
+  }
+}
+
+@keyframes ring-expand {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes rotate-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes scan-line {
+  0%, 100% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  10%, 90% {
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(100%);
+    opacity: 0.5;
+  }
+}
+
+@keyframes recording-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 20px var(--color-amber-glow),
+      0 0 40px color-mix(in srgb, var(--color-amber-glow) 50%, transparent);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 40px var(--color-amber-glow),
+      0 0 80px color-mix(in srgb, var(--color-amber-glow) 60%, transparent);
+    transform: scale(1.02);
+  }
+}
+
+@keyframes speaking-wave {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.5);
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes particle {
+  0% {
+    transform: translateY(100vh) translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-100vh) translateX(50px);
+    opacity: 0;
+  }
+}
+
+/* Grid background pattern */
+.grid-background {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-cyan-glow) 3%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-cyan-glow) 3%, transparent) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Radial gradient overlay */
+.radial-gradient-overlay {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 0%,
+    color-mix(in srgb, var(--color-abyss) 50%, transparent) 50%,
+    var(--color-abyss) 100%
+  );
+}
+
+/* Glass morphism card */
+.glass-card {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-slate) 30%, transparent),
+    color-mix(in srgb, var(--color-night) 20%, transparent)
+  );
+  backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in srgb, var(--color-cyan-glow) 15%, transparent);
+}
+
+/* Voice button states */
+.voice-button {
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.voice-button::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--color-cyan-glow);
+  opacity: 0.3;
+}
+
+.voice-button[data-state="idle"] {
+  background: linear-gradient(135deg, var(--color-cyan-dim), var(--color-cyan-glow));
+  box-shadow:
+    0 0 20px var(--color-cyan-glow),
+    0 0 40px color-mix(in srgb, var(--color-cyan-glow) 30%, transparent),
+    inset 0 0 20px color-mix(in srgb, white 10%, transparent);
+}
+
+.voice-button[data-state="idle"]:hover {
+  box-shadow:
+    0 0 30px var(--color-cyan-glow),
+    0 0 60px color-mix(in srgb, var(--color-cyan-glow) 40%, transparent),
+    inset 0 0 30px color-mix(in srgb, white 15%, transparent);
+  transform: scale(1.02);
+}
+
+.voice-button[data-state="recording"] {
+  background: linear-gradient(135deg, var(--color-amber-dim), var(--color-amber-glow));
+  animation: recording-pulse 1s ease-in-out infinite;
+}
+
+.voice-button[data-state="recording"]::before {
+  border-color: var(--color-amber-glow);
+  opacity: 0.5;
+}
+
+.voice-button[data-state="processing"] {
+  background: linear-gradient(135deg, var(--color-slate), var(--color-night));
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--color-cyan-glow) 30%, transparent);
+}
+
+.voice-button[data-state="speaking"] {
+  background: linear-gradient(135deg, var(--color-violet-dim), var(--color-violet-glow));
+  box-shadow:
+    0 0 30px var(--color-violet-glow),
+    0 0 60px color-mix(in srgb, var(--color-violet-glow) 40%, transparent);
+}
+
+.voice-button[data-state="speaking"]::before {
+  border-color: var(--color-violet-glow);
+}
+
+.voice-button[data-state="error"] {
+  background: linear-gradient(135deg, #991b1b, var(--color-error-glow));
+  box-shadow: 0 0 20px color-mix(in srgb, var(--color-error-glow) 40%, transparent);
+}
+
+/* Concentric ring animations */
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid var(--color-cyan-glow);
+  pointer-events: none;
+}
+
+.ring[data-state="recording"] {
+  border-color: var(--color-amber-glow);
+}
+
+.ring[data-state="speaking"] {
+  border-color: var(--color-violet-glow);
+}
+
+/* Status text styling */
+.status-text {
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Particle container */
+.particles {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.particle {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: var(--color-cyan-glow);
+  border-radius: 50%;
+  animation: particle var(--duration, 15s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  left: var(--x, 50%);
+  opacity: 0.4;
+}
+
+/* Waveform canvas container */
+.waveform-container {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 100px;
+  overflow: hidden;
+  mask-image: linear-gradient(to top, black, transparent);
+  -webkit-mask-image: linear-gradient(to top, black, transparent);
+}
+
+/* HUD elements */
+.hud-corner {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-color: color-mix(in srgb, var(--color-cyan-glow) 40%, transparent);
+}
+
+.hud-corner-tl {
+  top: 0;
+  left: 0;
+  border-top: 2px solid;
+  border-left: 2px solid;
+}
+
+.hud-corner-tr {
+  top: 0;
+  right: 0;
+  border-top: 2px solid;
+  border-right: 2px solid;
+}
+
+.hud-corner-bl {
+  bottom: 0;
+  left: 0;
+  border-bottom: 2px solid;
+  border-left: 2px solid;
+}
+
+.hud-corner-br {
+  bottom: 0;
+  right: 0;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+}
+
+/* Scan line effect */
+.scan-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--color-cyan-glow) 20%, transparent),
+    transparent
+  );
+  animation: scan-line 4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Processing spinner */
+.processing-spinner {
+  width: 60px;
+  height: 60px;
+  border: 2px solid transparent;
+  border-top-color: var(--color-cyan-glow);
+  border-radius: 50%;
+  animation: rotate-slow 1s linear infinite;
+}
+
+/* Equalizer bars */
+.equalizer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 40px;
+}
+
+.equalizer-bar {
+  width: 4px;
+  background: var(--color-violet-glow);
+  border-radius: 2px;
+  transform-origin: bottom;
+  animation: speaking-wave 0.5s ease-in-out infinite;
+}
+
+.equalizer-bar:nth-child(1) { height: 60%; animation-delay: 0s; }
+.equalizer-bar:nth-child(2) { height: 100%; animation-delay: 0.1s; }
+.equalizer-bar:nth-child(3) { height: 40%; animation-delay: 0.2s; }
+.equalizer-bar:nth-child(4) { height: 80%; animation-delay: 0.3s; }
+.equalizer-bar:nth-child(5) { height: 50%; animation-delay: 0.4s; }
