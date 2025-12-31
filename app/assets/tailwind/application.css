@@ -197,15 +197,35 @@
   opacity: 0.3;
 }
 
-.voice-button[data-state="idle"] {
+.voice-button[data-state="muted"] {
+  background: linear-gradient(135deg, #374151, #4b5563);
+  box-shadow:
+    0 0 10px rgba(107, 114, 128, 0.3),
+    inset 0 0 20px color-mix(in srgb, white 5%, transparent);
+}
+
+.voice-button[data-state="muted"]::before {
+  border-color: #6b7280;
+  opacity: 0.3;
+}
+
+.voice-button[data-state="muted"]:hover {
+  box-shadow:
+    0 0 20px rgba(107, 114, 128, 0.4),
+    inset 0 0 30px color-mix(in srgb, white 10%, transparent);
+  transform: scale(1.02);
+}
+
+.voice-button[data-state="listening"] {
   background: linear-gradient(135deg, var(--color-cyan-dim), var(--color-cyan-glow));
   box-shadow:
     0 0 20px var(--color-cyan-glow),
     0 0 40px color-mix(in srgb, var(--color-cyan-glow) 30%, transparent),
     inset 0 0 20px color-mix(in srgb, white 10%, transparent);
+  animation: listening-pulse 2s ease-in-out infinite;
 }
 
-.voice-button[data-state="idle"]:hover {
+.voice-button[data-state="listening"]:hover {
   box-shadow:
     0 0 30px var(--color-cyan-glow),
     0 0 60px color-mix(in srgb, var(--color-cyan-glow) 40%, transparent),
@@ -213,14 +233,9 @@
   transform: scale(1.02);
 }
 
-.voice-button[data-state="recording"] {
-  background: linear-gradient(135deg, var(--color-amber-dim), var(--color-amber-glow));
-  animation: recording-pulse 1s ease-in-out infinite;
-}
-
-.voice-button[data-state="recording"]::before {
-  border-color: var(--color-amber-glow);
-  opacity: 0.5;
+@keyframes listening-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.85; }
 }
 
 .voice-button[data-state="processing"] {
@@ -253,8 +268,13 @@
   pointer-events: none;
 }
 
-.ring[data-state="recording"] {
-  border-color: var(--color-amber-glow);
+.ring[data-state="muted"] {
+  border-color: #6b7280;
+  opacity: 0.3;
+}
+
+.ring[data-state="listening"] {
+  border-color: var(--color-cyan-glow);
 }
 
 .ring[data-state="speaking"] {

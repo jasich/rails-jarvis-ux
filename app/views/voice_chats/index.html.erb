@@ -9,8 +9,8 @@
 <div class="fixed inset-0 bg-abyss grid-background flex items-center justify-center overflow-hidden"
      data-controller="voice-chat"
      data-voice-chat-bidirectional-value="true"
-     data-voice-chat-idle-text-value="<%= t('voice.status.idle') %>"
-     data-voice-chat-recording-text-value="<%= t('voice.status.recording') %>"
+     data-voice-chat-muted-text-value="<%= t('voice.status.muted') %>"
+     data-voice-chat-listening-text-value="<%= t('voice.status.listening') %>"
      data-voice-chat-processing-text-value="<%= t('voice.status.processing') %>"
      data-voice-chat-speaking-text-value="<%= t('voice.status.speaking') %>"
      data-microphone-denied-text="<%= t('voice.errors.microphone_denied') %>"
@@ -53,21 +53,26 @@
 
         <%# Main button %>
         <button data-voice-chat-target="button"
-                data-action="mousedown->voice-chat#startRecording mouseup->voice-chat#stopRecording mouseleave->voice-chat#stopRecording touchstart->voice-chat#startRecording touchend->voice-chat#stopRecording"
-                data-state="idle"
+                data-action="click->voice-chat#toggleMute"
+                data-state="muted"
                 class="voice-button relative w-36 h-36 rounded-full text-white select-none
                        disabled:opacity-50 disabled:cursor-not-allowed
                        focus:outline-none focus:ring-4 focus:ring-cyan-glow/30
                        flex items-center justify-center">
           <%# Button inner content - changes based on state %>
           <div data-voice-chat-target="buttonContent" class="flex flex-col items-center justify-center">
-            <%# Microphone icon (idle) %>
-            <svg data-voice-chat-target="micIcon" class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <%# Microphone icon (listening) %>
+            <svg data-voice-chat-target="micIcon" class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="display: none;">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                     d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
             </svg>
+            <%# Microphone off icon (muted) %>
+            <svg data-voice-chat-target="micOffIcon" class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                    d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4M9.172 9.172a4 4 0 015.656 0M15 11V5a3 3 0 00-6 0v4M3 3l18 18" />
+            </svg>
             <span data-voice-chat-target="buttonText" class="font-mono text-xs mt-2 tracking-wider uppercase opacity-80">
-              Hold
+              Unmute
             </span>
           </div>
 
@@ -90,10 +95,10 @@
         <%# Status indicator dot %>
         <div class="flex items-center gap-2">
           <div data-voice-chat-target="statusDot"
-               class="w-2 h-2 rounded-full bg-cyan-glow animate-pulse-glow"></div>
+               class="w-2 h-2 rounded-full bg-gray-500"></div>
           <span data-voice-chat-target="status"
                 class="status-text text-sm text-cyan-bright/80">
-            <%= t("voice.status.idle") %>
+            <%= t("voice.status.muted") %>
           </span>
         </div>
 

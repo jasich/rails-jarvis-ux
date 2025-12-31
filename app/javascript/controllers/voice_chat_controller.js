@@ -1,17 +1,17 @@
 import { Controller } from "@hotwired/stimulus"
 import { subscribeToVoice } from "channels/voice_channel"
 
-// Voice chat controller for push-to-talk interface
-// States: idle, recording, processing, speaking
+// Voice chat controller for always-on listening with mute toggle
+// States: muted, listening, speaking
 export default class extends Controller {
   static targets = [
     "button", "buttonText", "buttonContent", "status", "audio",
     "ring1", "ring2", "ring3", "statusDot", "levelBar",
-    "micIcon", "spinner", "equalizer", "waveform"
+    "micIcon", "micOffIcon", "spinner", "equalizer", "waveform"
   ]
   static values = {
-    idleText: String,
-    recordingText: String,
+    mutedText: String,
+    listeningText: String,
     processingText: String,
     speakingText: String,
     streaming: { type: Boolean, default: true },
@@ -19,7 +19,8 @@ export default class extends Controller {
   }
 
   connect() {
-    this.state = "idle"
+    this.state = "muted"
+    this.muted = true
     this.mediaRecorder = null
     this.audioChunks = []
     this.stream = null
@@ -56,6 +57,10 @@ export default class extends Controller {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       this.setupMediaRecorder()
       this.setupAudioAnalyser()
+      // Auto-start bidirectional session (stays connected, starts muted)
+      if (this.bidirectionalValue) {
+        this.setupBidirectionalSession()
+      }
     } catch (error) {
       this.updateStatus("error", this.element.dataset.microphoneDeniedText)
     }
@@ -107,35 +112,25 @@ export default class extends Controller {
     return types.find(type => MediaRecorder.isTypeSupported(type))
   }
 
-  // Button event handlers
-  startRecording(event) {
+  // Mute toggle handler
+  toggleMute(event) {
     event.preventDefault()
-    if (this.state !== "idle") return
+    if (this.state === "speaking") return
 
-    if (this.bidirectionalValue) {
-      this.startBidirectionalRecording()
+    this.muted = !this.muted
+
+    if (this.muted) {
+      this.updateState("muted")
+      this.stopVisualization()
+      this.resetLevelBars()
     } else {
-      if (!this.mediaRecorder) return
-      this.audioChunks = []
-      this.mediaRecorder.start()
-      this.updateState("recording")
+      this.updateState("listening")
+      this.startVisualization()
     }
   }
 
-  stopRecording(event) {
-    event.preventDefault()
-    if (this.state !== "recording") return
-
-    if (this.bidirectionalValue) {
-      this.stopBidirectionalRecording()
-    } else {
-      if (!this.mediaRecorder) return
-      this.mediaRecorder.stop()
-      this.updateState("processing")
-    }
-  }
-
-  async startBidirectionalRecording() {
+  // Setup persistent bidirectional session (called once on connect)
+  async setupBidirectionalSession() {
     const streamId = crypto.randomUUID()
 
     this.initAudioContext()
@@ -147,12 +142,11 @@ export default class extends Controller {
       bidirectional: true,
       onConnected: async () => {
         const success = await this.setupPcmCapture()
-        if (success) {
-          this.updateState("recording")
-        } else {
+        if (!success) {
           this.cleanupSubscription()
-          this.updateState("idle")
         }
+        // Stay in muted state until user unmutes
+        this.updateState("muted")
       },
       onAudioChunk: (chunk) => {
         this.queueAudioChunk(chunk)
@@ -163,23 +157,13 @@ export default class extends Controller {
       onError: (message) => {
         console.error("[VoiceChat] Error:", message)
         this.cleanupBidirectional()
-        this.updateState("idle")
+        this.updateState("muted")
       },
       onDisconnected: () => {
         this.cleanupBidirectional()
-        if (this.state !== "idle") {
-          this.updateState("idle")
-        }
+        this.updateState("muted")
       }
     })
-  }
-
-  stopBidirectionalRecording() {
-    if (this.subscription) {
-      this.subscription.endTurn()
-    }
-    this.cleanupPcmCapture()
-    this.updateState("processing")
   }
 
   cleanupBidirectional() {
@@ -313,15 +297,15 @@ export default class extends Controller {
     this.updateButtonContent(newState)
 
     const statusTexts = {
-      idle: this.idleTextValue,
-      recording: this.recordingTextValue,
+      muted: this.mutedTextValue,
+      listening: this.listeningTextValue,
       processing: this.processingTextValue,
       speaking: this.speakingTextValue
     }
 
     const buttonTexts = {
-      idle: "Hold",
-      recording: "Release",
+      muted: "Unmute",
+      listening: "Mute",
       processing: "",
       speaking: ""
     }
@@ -329,13 +313,13 @@ export default class extends Controller {
     this.statusTarget.textContent = statusTexts[newState] || ""
     this.buttonTextTarget.textContent = buttonTexts[newState] || ""
 
-    // Update button appearance
-    this.buttonTarget.disabled = (newState === "processing" || newState === "speaking")
+    // Disable button only during speaking
+    this.buttonTarget.disabled = (newState === "speaking")
 
     // Handle visualizations
-    if (newState === "recording") {
+    if (newState === "listening") {
       this.startVisualization()
-    } else {
+    } else if (newState !== "speaking") {
       this.stopVisualization()
       this.resetLevelBars()
     }
@@ -354,8 +338,8 @@ export default class extends Controller {
     if (!this.hasStatusDotTarget) return
 
     const colors = {
-      idle: "bg-cyan-glow",
-      recording: "bg-amber-glow",
+      muted: "bg-gray-500",
+      listening: "bg-cyan-glow",
       processing: "bg-cyan-dim",
       speaking: "bg-violet-glow",
       error: "bg-error-glow"
@@ -363,16 +347,16 @@ export default class extends Controller {
 
     // Remove all color classes
     this.statusDotTarget.className = "w-2 h-2 rounded-full transition-colors duration-300"
-    this.statusDotTarget.classList.add(colors[state] || colors.idle)
+    this.statusDotTarget.classList.add(colors[state] || colors.muted)
   }
 
   updateButtonContent(state) {
-    const showMic = state === "idle" || state === "recording"
+    const showMicContent = state === "muted" || state === "listening"
     const showSpinner = state === "processing"
     const showEqualizer = state === "speaking"
 
     if (this.hasButtonContentTarget) {
-      this.buttonContentTarget.style.display = showMic ? "flex" : "none"
+      this.buttonContentTarget.style.display = showMicContent ? "flex" : "none"
     }
     if (this.hasSpinnerTarget) {
       this.spinnerTarget.style.display = showSpinner ? "block" : "none"
@@ -380,13 +364,21 @@ export default class extends Controller {
     if (this.hasEqualizerTarget) {
       this.equalizerTarget.style.display = showEqualizer ? "flex" : "none"
     }
+
+    // Toggle mic icons based on mute state
+    if (this.hasMicIconTarget) {
+      this.micIconTarget.style.display = state === "listening" ? "block" : "none"
+    }
+    if (this.hasMicOffIconTarget) {
+      this.micOffIconTarget.style.display = state === "muted" ? "block" : "none"
+    }
   }
 
   startVisualization() {
     if (!this.analyser) return
 
     const visualize = () => {
-      if (this.state !== "recording") return
+      if (this.state !== "listening") return
 
       this.analyser.getByteFrequencyData(this.dataArray)
 
@@ -522,7 +514,12 @@ export default class extends Controller {
     if (this.audioQueue.length === 0) {
       if (this.streamComplete) {
         this.isPlaying = false
-        this.updateState("idle")
+        this.streamComplete = false
+        // Return to listening or muted state based on mute toggle
+        this.updateState(this.muted ? "muted" : "listening")
+        if (!this.muted) {
+          this.startVisualization()
+        }
       } else {
         // Wait for more chunks
         setTimeout(() => this.playNextChunk(), 50)
@@ -589,7 +586,8 @@ export default class extends Controller {
   }
 
   handlePcmChunk(arrayBuffer) {
-    if (this.state !== "recording") return
+    // Only send audio when not muted
+    if (this.muted) return
 
     const base64 = this.arrayBufferToBase64(arrayBuffer)
     if (this.subscription && this.bidirectionalValue) {

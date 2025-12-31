@@ -2,8 +2,8 @@ en:
   voice:
     title: "JARVIS"
     status:
-      idle: "Awaiting input"
-      recording: "Listening"
+      muted: "Muted"
+      listening: "Listening"
       processing: "Analyzing"
       speaking: "Responding"
     errors:
