@@ -165,7 +165,12 @@ export default class extends Controller {
         this.cleanupBidirectional()
         this.updateState("idle")
       },
-      onDisconnected: () => {}
+      onDisconnected: () => {
+        this.cleanupBidirectional()
+        if (this.state !== "idle") {
+          this.updateState("idle")
+        }
+      }
     })
   }
 
@@ -217,10 +222,16 @@ export default class extends Controller {
         this.cleanupSubscription()
       },
       onError: (message) => {
+        console.error("[VoiceChat] Stream error:", message)
         this.cleanupSubscription()
         this.updateState("idle")
       },
-      onDisconnected: () => {}
+      onDisconnected: () => {
+        this.cleanupSubscription()
+        if (this.state !== "idle") {
+          this.updateState("idle")
+        }
+      }
     })
   }
 
